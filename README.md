@@ -47,7 +47,7 @@ pipeline.
 
 Five finished spots produced end-to-end by this pipeline — each was one
 product description in, one video out (every brand fictional). Uploaded as
-demos on [The Bearded AI Guy](https://www.youtube.com/@TheBeardedAIGuy):
+demos on [The Bearded AI Guy](https://www.youtube.com/@bearded-ai-guy):
 
 - 🎬 **[PocketBrew — coffee commercial](https://youtu.be/zSaz230ygl4)** (45s, ~$17)
   — the pipeline's first complete spot: theme-styled lower thirds and end
