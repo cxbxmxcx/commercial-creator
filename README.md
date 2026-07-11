@@ -197,9 +197,11 @@ server with `COMMERCIAL_CREATOR_URL`.
   uniform per-segment encode trimmed to edit duration, 4-frame crossfades
   on take-chained joins.
 
-`docs/seedance-commercial-workflow-best-practices.md` is the full research
-playbook; `docs/seedance-commercial-app-implementation-plan.md` is the
-original architecture spec.
+**📖 [Full illustrated walkthrough](docs/walkthrough.md)** — installation to
+finished commercial, with screenshots of every panel (also published as a
+Medium article). `docs/seedance-commercial-workflow-best-practices.md` is
+the full research playbook; `docs/seedance-commercial-app-implementation-plan.md`
+is the original architecture spec.
 
 ## Costs & safety rails
 
