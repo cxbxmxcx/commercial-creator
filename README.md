@@ -43,6 +43,38 @@ Typical draft-tier cost: **$10–20 per 30s spot** (Seedance dominates;
 LLM/images/VO are cents). See `docs/` for the research that shaped the
 pipeline.
 
+## See it in action
+
+Five finished spots produced end-to-end by this pipeline — each was one
+product description in, one video out (every brand fictional). Uploaded as
+demos on [The Bearded AI Guy](https://www.youtube.com/@TheBeardedAIGuy):
+
+- 🎬 **[PocketBrew — coffee commercial](https://youtu.be/zSaz230ygl4)** (45s, ~$17)
+  — the pipeline's first complete spot: theme-styled lower thirds and end
+  card, ElevenLabs music bed ducked under the VO. Every shot generated
+  per-keyframe (image-to-video) from the styled storyboard.
+- 🛸 **[ScoutFly — FOMO drone commercial](https://youtu.be/ddMKuNCeo-Y)** (31s, ~$15)
+  — the QC loop on camera: the vision judge failed 4 of 6 draft clips
+  (garbled text in the blueprint theme), staged corrective regenerations
+  with its feedback spliced into the prompts, and every fix passed. That
+  failure pattern then became a permanent theme rule — the self-improvement
+  loop's origin story.
+- ⌚ **[TIMEPIECE — 60s streaming-series trailer](https://youtu.be/irapcuaeudw)** (~$27)
+  — a prestige drama trailer for a show that doesn't exist: custom cinematic
+  theme, tick-synced cuts, a custom-prompted orchestral score, and a
+  measured animatic that landed the 60s target exactly.
+- ☁️ **[SKYSILVER — action-comedy trailer](https://youtu.be/neDwwKh56Pw)** (31s, ~$14)
+  — the storyboard-composed route at work: two of its montages are SINGLE
+  Seedance generations following a numbered storyboard grid (multiple hard
+  cuts per call, scene-detection validated), roughly halving the cost of
+  per-shot generation. The adversarial shot room made 14 revisions before
+  a dollar was spent — including a new VO-synced cutaway.
+- ✨ **[Wear Your Sparkles — beauty commercial](https://youtu.be/s1I4wbIcFQk)** (33s, ~$17)
+  — the hardest photoreal test (macro glitter, skin, eyes): the judge ran
+  7 corrective regenerations against glitter-physics hallucinations and
+  distilled two durable lessons about macro realism that now ride every
+  prompt in the project.
+
 ## Requirements
 
 - **Python 3.12** (pydub/audioop compatibility)
