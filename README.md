@@ -49,31 +49,65 @@ Five finished spots produced end-to-end by this pipeline — each was one
 product description in, one video out (every brand fictional). Uploaded as
 demos on [The Bearded AI Guy](https://www.youtube.com/@bearded-ai-guy):
 
-- 🎬 **[PocketBrew — coffee commercial](https://youtu.be/zSaz230ygl4)** (45s, ~$17)
-  — the pipeline's first complete spot: theme-styled lower thirds and end
-  card, ElevenLabs music bed ducked under the VO. Every shot generated
-  per-keyframe (image-to-video) from the styled storyboard.
-- 🛸 **[ScoutFly — FOMO drone commercial](https://youtu.be/ddMKuNCeo-Y)** (31s, ~$15)
-  — the QC loop on camera: the vision judge failed 4 of 6 draft clips
-  (garbled text in the blueprint theme), staged corrective regenerations
-  with its feedback spliced into the prompts, and every fix passed. That
-  failure pattern then became a permanent theme rule — the self-improvement
-  loop's origin story.
-- ⌚ **[TIMEPIECE — 60s streaming-series trailer](https://youtu.be/irapcuaeudw)** (~$27)
-  — a prestige drama trailer for a show that doesn't exist: custom cinematic
-  theme, tick-synced cuts, a custom-prompted orchestral score, and a
-  measured animatic that landed the 60s target exactly.
-- ☁️ **[SKYSILVER — action-comedy trailer](https://youtu.be/neDwwKh56Pw)** (31s, ~$14)
-  — the storyboard-composed route at work: two of its montages are SINGLE
-  Seedance generations following a numbered storyboard grid (multiple hard
-  cuts per call, scene-detection validated), roughly halving the cost of
-  per-shot generation. The adversarial shot room made 14 revisions before
-  a dollar was spent — including a new VO-synced cutaway.
-- ✨ **[Wear Your Sparkles — beauty commercial](https://youtu.be/s1I4wbIcFQk)** (33s, ~$17)
-  — the hardest photoreal test (macro glitter, skin, eyes): the judge ran
-  7 corrective regenerations against glitter-physics hallucinations and
-  distilled two durable lessons about macro realism that now ride every
-  prompt in the project.
+### 🎬 [PocketBrew — coffee commercial](https://youtu.be/zSaz230ygl4) (45s, ~$17)
+
+The pipeline's first complete spot: theme-styled lower thirds and end card,
+ElevenLabs music bed ducked under the VO. Every shot generated per-keyframe
+(image-to-video) from the styled storyboard.
+
+<p>
+  <a href="https://youtu.be/zSaz230ygl4"><img src="assets/pocketbrew_a.jpg" width="49%" alt="PocketBrew — cabin scene with themed lower third"></a>
+  <a href="https://youtu.be/zSaz230ygl4"><img src="assets/pocketbrew_b.jpg" width="49%" alt="PocketBrew — product beat with 3-minute timer"></a>
+</p>
+
+### 🛸 [ScoutFly — FOMO drone commercial](https://youtu.be/ddMKuNCeo-Y) (31s, ~$15)
+
+The QC loop on camera: the vision judge failed 4 of 6 draft clips (garbled
+text in the blueprint theme), staged corrective regenerations with its
+feedback spliced into the prompts, and every fix passed. That failure
+pattern then became a permanent theme rule — the self-improvement loop's
+origin story.
+
+<p>
+  <a href="https://youtu.be/ddMKuNCeo-Y"><img src="assets/scoutfly_a.jpg" width="49%" alt="ScoutFly — blueprint-theme flight path"></a>
+  <a href="https://youtu.be/ddMKuNCeo-Y"><img src="assets/scoutfly_b.jpg" width="49%" alt="ScoutFly — the drone with a caller's face on its screen"></a>
+</p>
+
+### ⌚ [TIMEPIECE — 60s streaming-series trailer](https://youtu.be/irapcuaeudw) (~$27)
+
+A prestige drama trailer for a show that doesn't exist: custom cinematic
+theme, tick-synced cuts, a custom-prompted orchestral score, and a measured
+animatic that landed the 60s target exactly.
+
+<p>
+  <a href="https://youtu.be/irapcuaeudw"><img src="assets/timepiece_a.jpg" width="49%" alt="TIMEPIECE — cliff beneath three moons"></a>
+  <a href="https://youtu.be/irapcuaeudw"><img src="assets/timepiece_b.jpg" width="49%" alt="TIMEPIECE — the proof beat close-up"></a>
+</p>
+
+### ☁️ [SKYSILVER — action-comedy trailer](https://youtu.be/neDwwKh56Pw) (31s, ~$14)
+
+The storyboard-composed route at work: two of its montages are SINGLE
+Seedance generations following a numbered storyboard grid (multiple hard
+cuts per call, scene-detection validated), roughly halving the cost of
+per-shot generation. The adversarial shot room made 14 revisions before a
+dollar was spent — including a new VO-synced cutaway.
+
+<p>
+  <a href="https://youtu.be/neDwwKh56Pw"><img src="assets/skysilver_a.jpg" width="49%" alt="SKYSILVER — brass airship in the cloud sea"></a>
+  <a href="https://youtu.be/neDwwKh56Pw"><img src="assets/skysilver_b.jpg" width="49%" alt="SKYSILVER — Captain Silver's wink"></a>
+</p>
+
+### ✨ [Wear Your Sparkles — beauty commercial](https://youtu.be/s1I4wbIcFQk) (33s, ~$17)
+
+The hardest photoreal test (macro glitter, skin, eyes): the judge ran 7
+corrective regenerations against glitter-physics hallucinations and
+distilled two durable lessons about macro realism that now ride every
+prompt in the project.
+
+<p>
+  <a href="https://youtu.be/s1I4wbIcFQk"><img src="assets/wys_a.jpg" width="49%" alt="Wear Your Sparkles — applicator catching light on the lid"></a>
+  <a href="https://youtu.be/s1I4wbIcFQk"><img src="assets/wys_b.jpg" width="49%" alt="Wear Your Sparkles — glitter eye macro with product"></a>
+</p>
 
 ## Requirements
 
