@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "total_duration_sec": 6.0,
+    "single_host": false,
+    "background": "#0A0A0A",
+    "hosts": [
+      {"id": "h1", "name": "Ana", "side": "left", "color": "#3DA9FC"},
+      {"id": "h2", "name": "Ben", "side": "right", "color": "#EF8354"}
+    ]
+  },
+  "segments": [
+    {
+      "id": "s001",
+      "start_sec": 0.0,
+      "end_sec": 3.0,
+      "from_frame": 0,
+      "duration_frames": 90,
+      "speaker": "h1",
+      "archetype": "title_card",
+      "title": "What is a vector database?",
+      "subtitle": "A 60-second explainer",
+      "accent": "#3DA9FC"
+    },
+    {
+      "id": "s002",
+      "start_sec": 3.0,
+      "end_sec": 6.0,
+      "from_frame": 90,
+      "duration_frames": 90,
+      "speaker": "h2",
+      "archetype": "lower_third_caption",
+      "title": "Stores embeddings",
+      "body": "Then searches them by nearest-neighbor distance.",
+      "accent": "#EF8354"
+    }
+  ]
+}

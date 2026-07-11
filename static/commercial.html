@@ -1,0 +1,1302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commercial Creator</title>
+<style>
+  :root{--bg:#12141a;--panel:#1a1d26;--panel2:#22262f;--line:#2e3340;
+    --ink:#e8e6e1;--ink2:#b9b6ae;--muted:#7d7a72;--accent:#e8603c;
+    --green:#57b47a;--red:#d9584a;--gold:#e0a83c}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--ink);
+    font:14px/1.45 'Segoe UI',system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;
+    border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:17px;font-weight:600}
+  header h1 span{color:var(--accent)}
+  .grow{flex:1}
+  button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:7px 14px;cursor:pointer;font-size:13px;
+    transition:background .12s,border-color .12s,transform .05s}
+  button:hover{border-color:var(--accent);background:#2b303c}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#f0754f}
+  button.small{padding:3px 10px;font-size:12px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .pill.run{color:var(--gold);border-color:var(--gold);animation:pulse 1.2s infinite}
+  .banner{display:flex;gap:10px;align-items:center;background:#2a2416;
+    border:1px solid var(--gold);border-radius:10px;padding:10px 14px;margin-top:10px}
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:16px;margin-bottom:16px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  input,textarea,select{background:var(--panel2);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+  textarea{width:100%;min-height:90px;resize:vertical}
+  .muted{color:var(--muted);font-size:12px}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:2px 10px;
+    font-size:11px;color:var(--ink2)}
+  .pill.ok{color:var(--green);border-color:var(--green)}
+  .pill.warn{color:var(--gold);border-color:var(--gold)}
+  .pill.bad{color:var(--red);border-color:var(--red)}
+  /* pipeline stepper */
+  .stepper{display:flex;gap:4px;overflow-x:auto;padding:10px 0}
+  .step{padding:6px 12px;border-radius:8px;border:1px solid var(--line);
+    font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}
+  .step:hover{border-color:var(--accent)}
+  .step.done{color:var(--green);border-color:var(--green)}
+  .step.current{color:#fff;background:var(--accent);border-color:var(--accent)}
+  .step.viewing{outline:2px solid var(--gold);outline-offset:1px}
+  .step.gated::after{content:' 🔒'}
+  /* budget meter */
+  .meter{width:180px;height:10px;background:var(--panel2);border-radius:6px;
+    overflow:hidden;border:1px solid var(--line)}
+  .meter i{display:block;height:100%;background:var(--green)}
+  .meter i.warn{background:var(--gold)} .meter i.bad{background:var(--red)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .proj{cursor:pointer}
+  .proj:hover{border-color:var(--accent)}
+  pre{background:var(--panel2);border-radius:8px;padding:10px;overflow:auto;
+    font-size:12px;max-height:320px}
+  .joblist{display:flex;flex-direction:column;gap:6px}
+  .job{display:flex;gap:10px;align-items:center;background:var(--panel2);
+    border-radius:8px;padding:7px 10px;font-size:12px}
+  .log{font-size:11px;color:var(--muted);max-height:160px;overflow:auto;
+    background:var(--panel2);border-radius:8px;padding:8px;margin-top:8px}
+  h2{font-size:15px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Commercial <span>Creator</span></h1>
+  <span id="busydot" title="working…" style="display:none;width:10px;height:10px;
+    border-radius:50%;background:var(--gold);animation:pulse 1s infinite"></span>
+  <span class="muted" id="crumb"></span>
+  <span class="grow"></span>
+  <span id="budgetbox" class="row" style="display:none">
+    <span class="muted" id="budgetlabel"></span>
+    <span class="meter"><i id="budgetbar" style="width:0%"></i></span>
+  </span>
+  <button class="small" id="homebtn" onclick="go('')">Projects</button>
+</header>
+<main id="main"></main>
+<script>
+'use strict';
+const API = '/api/v1';
+const state = { slug: null, proj: null, es: null, logs: [], cursor: 0 };
+
+// ── tiny DOM helper (creator.html idiom incl. boolean-attr handling) ──
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on') && typeof v === 'function') n[k] = v;
+    else if (v === true) n.setAttribute(k, '');
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null) continue;
+    n.append(kid.nodeType ? kid : document.createTextNode(kid));
+  }
+  return n;
+}
+let inflight = 0;
+function busyDot(delta) {
+  inflight = Math.max(0, inflight + delta);
+  const d = document.getElementById('busydot');
+  if (d) d.style.display = inflight > 0 ? 'inline-block' : 'none';
+}
+async function api(path, opts = {}) {
+  busyDot(1);
+  try {
+    const r = await fetch(API + path, {
+      headers: {'Content-Type': 'application/json'}, ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    if (!r.ok) {
+      const t = await r.text();
+      let msg = t; try { msg = JSON.parse(t).detail || t; } catch {}
+      throw new Error(msg);
+    }
+    return r.json();
+  } finally { busyDot(-1); }
+}
+const fmt$ = (v) => '$' + (+v).toFixed(2);
+const gv = (id) => (document.getElementById(id) || {value: ''}).value.trim();
+
+// inline PROMPT EDITOR (fix-a-failed-prompt): opens a textarea in `host`,
+// Save PUTs the override, Clear removes it. Caller re-runs the generation.
+// The 💬 row lets the user give natural-language FEEDBACK instead of editing
+// by hand — an LLM rewrites the prompt honoring it (saved as the override).
+function promptEditor(host, slug, overrideKey, currentText, hasOverride) {
+  host.replaceChildren(
+    el('textarea', {style: 'width:100%;min-height:120px;font-family:monospace;font-size:12px'},
+       currentText || ''),
+    el('div', {class: 'row', style: 'margin-top:6px'},
+      el('input', {class: 'fbk', placeholder: '💬 or describe the change (“slower camera, no hands, brighter”) …',
+                   style: 'flex:1;font-size:12px'}),
+      el('button', {class: 'small', title: 'An LLM rewrites the prompt to honor your feedback (kept as override)',
+        onclick: async (ev) => {
+          const fb = host.querySelector('.fbk').value.trim();
+          if (!fb) return;
+          ev.target.disabled = true; ev.target.textContent = '⏳';
+          try {
+            const d = await api(`/projects/${slug}/prompt-feedback`, {method: 'POST',
+              body: {key: overrideKey, feedback: fb,
+                     current_prompt: host.querySelector('textarea').value}});
+            host.querySelector('textarea').value = d.prompt;
+            ev.target.textContent = '✓ rewritten & saved';
+          } catch (e) { alert(e.message); ev.target.disabled = false; ev.target.textContent = '↪ apply feedback'; }
+        }}, '↪ apply feedback')),
+    el('div', {class: 'row', style: 'margin-top:6px'},
+      el('button', {class: 'small primary', onclick: async (ev) => {
+        const txt = host.querySelector('textarea').value.trim();
+        try {
+          await api(`/projects/${slug}/overrides`, {method: 'PUT',
+            body: {key: overrideKey, prompt: txt}});
+          host.replaceChildren(el('span', {class: 'pill ok'},
+            txt ? '✏ override saved — hit ↻ to regenerate with it' : 'override cleared'));
+          await loadProject();
+        } catch (e) { alert(e.message); }
+      }}, '💾 Save override'),
+      hasOverride ? el('button', {class: 'small', onclick: async () => {
+        await api(`/projects/${slug}/overrides`, {method: 'PUT',
+          body: {key: overrideKey, prompt: ''}});
+        await loadProject();
+      }}, '↺ Clear (use compiled prompt)') : null,
+      el('button', {class: 'small', onclick: () => { host.replaceChildren(); }}, 'Cancel')));
+}
+
+function go(slug) {
+  if (state.es) { state.es.close(); state.es = null; }
+  state.slug = slug || null; state.proj = null; state.logs = []; state.cursor = 0;
+  state.viewStage = null;  // null = follow the project's current stage
+  render();
+  if (slug) loadProject(); else loadDashboard();
+}
+
+// ── dashboard ──
+async function loadDashboard() {
+  const projects = await api('/projects');
+  let health = {problems: [], warnings: []};
+  try { health = await api('/health'); } catch {}
+  const m = document.getElementById('main');
+  const healthBanner = (health.problems || []).length || (health.warnings || []).length
+    ? el('div', {class: 'banner', style: (health.problems || []).length
+        ? 'border-color:var(--red);background:#2a1816' : ''},
+        el('div', {},
+          (health.problems || []).map(x => el('div', {}, '⛔ ' + x)),
+          (health.warnings || []).map(x => el('div', {class: 'muted'}, '⚠ ' + x))))
+    : null;
+  m.replaceChildren(
+    ...(healthBanner ? [healthBanner] : []),
+    el('div', {class: 'card'},
+      el('h2', {}, 'New commercial'),
+      el('div', {class: 'row'},
+        el('input', {id: 'np_name', placeholder: 'Product / project name', style: 'flex:1'}),
+        el('select', {id: 'np_len'},
+          el('option', {value: '30'}, '30s spot'),
+          el('option', {value: '60'}, '60s spot'),
+          el('option', {value: '120'}, '120s spot')),
+        el('input', {id: 'np_cap', type: 'number', value: '25', step: '5',
+                     style: 'width:90px', title: 'budget cap USD'}),
+        el('button', {class: 'primary', onclick: async () => {
+          const name = document.getElementById('np_name').value.trim();
+          if (!name) return;
+          const p = await api('/projects', {method: 'POST', body: {
+            name, target_length_s: +document.getElementById('np_len').value,
+            budget_cap_usd: +document.getElementById('np_cap').value}});
+          go(p.slug);
+        }}, '+ Create'))),
+    el('div', {class: 'grid'},
+      projects.map(p => el('div', {class: 'card proj', onclick: () => go(p.slug)},
+        el('div', {class: 'row'},
+          el('strong', {}, p.name), el('span', {class: 'grow'}),
+          el('span', {class: 'pill'}, p.stage)),
+        el('div', {class: 'muted', style: 'margin-top:8px'},
+          `${fmt$(p.spend_usd)} of ${fmt$(p.budget_cap_usd)}`)))));
+  document.getElementById('crumb').textContent = '';
+  document.getElementById('budgetbox').style.display = 'none';
+}
+
+// ── project view ──
+async function loadProject() {
+  state.proj = await api('/projects/' + state.slug);
+  render();
+  if (!state.es) {
+    // resume from the last seen event id — a reconnect must not replay the ring
+    state.es = new EventSource(`${API}/projects/${state.slug}/events?cursor=${state.cursor}`);
+    state.es.onmessage = (ev) => {
+      const e = JSON.parse(ev.data);
+      state.cursor = Math.max(state.cursor, e.id || 0);
+      if (e.type === 'log' && e.job_id) {
+        state.lastLogByJob = state.lastLogByJob || {};
+        state.lastLogByJob[e.job_id] = e.msg;
+        const s = document.querySelector(`[data-joblog="${e.job_id}"]`);
+        if (s) s.textContent = e.msg;  // live-update the activity strip line
+      }
+      if (e.type === 'log') {
+        state.logs.push(e); if (state.logs.length > 200) state.logs.shift();
+        const lg = document.getElementById('livelog');
+        if (lg) { lg.append(el('div', {}, e.msg)); lg.scrollTop = lg.scrollHeight; }
+      } else if (e.type === 'job') {
+        loadProjectSoft();
+      }
+    };
+  }
+}
+let softTimer = null;
+let lastSig = '';
+function projSig(p) {  // re-render ONLY when something visible changed
+  return JSON.stringify([
+    p.stage, p.spend_usd,
+    (p.jobs || []).map(j => j.id + ':' + j.state),
+    Object.entries(p.artifacts || {}).map(([k, v]) =>
+      k + ':' + v.length + ':' + (v[v.length - 1] || {}).status),
+  ]);
+}
+function loadProjectSoft() {  // debounce refresh on job event bursts
+  clearTimeout(softTimer);
+  softTimer = setTimeout(async () => {
+    if (!state.slug) return;
+    const p = await api('/projects/' + state.slug);
+    const sig = projSig(p);
+    if (sig === lastSig) return;  // nothing visible changed — don't disturb the page
+    lastSig = sig;
+    state.proj = p;
+    render();
+  }, 250);
+}
+
+const STAGE_HINTS = {
+  intake: 'Describe the product (and later: drop product images / a URL). The Intake agent arrives in M2.',
+  brief: 'The index-card creative brief. Generated by the Intake agent in M2 — for now, drafts can be added/edited/approved via the artifact panel below. HUMAN GATE.',
+  script: 'Concepts → timed beats → hook variants (Creative Director agent, M2).',
+  shots: 'The shot list — the production blueprint. Breakdown agent + lint chips in M2. HUMAN GATE.',
+  refs: 'Product bible: reference images, style recipe, identity tokens (M2).',
+  storyboard: 'One keyframe per shot, generated with the product refs (M2).',
+  animatic: 'Keyframes on a timeline at beat durations + scratch VO. HUMAN GATE (the edit plan).',
+  generate: 'Seedance draft/final generation console (M3). Every video batch needs explicit approval.',
+  assemble: 'EDL assembly: cuts, chains with crossfades, grade (M3/M4).',
+  audio: 'ElevenLabs music bed + VO over the assembled cut, SFX ducking (M5).',
+  variants: 'Hook × CTA variant matrix (M5).',
+  done: 'Delivered.',
+};
+
+function render() {
+  const m = document.getElementById('main');
+  if (!state.slug) return; // dashboard renders in loadDashboard
+  const p = state.proj;
+  if (!p) { m.replaceChildren(el('div', {class: 'muted'}, 'loading…')); return; }
+  document.getElementById('crumb').textContent = p.name;
+
+  // budget meter
+  const bb = document.getElementById('budgetbox');
+  bb.style.display = 'flex';
+  const frac = Math.min(1, p.spend_usd / (p.budget_cap_usd || 1));
+  const bar = document.getElementById('budgetbar');
+  bar.style.width = (frac * 100).toFixed(0) + '%';
+  bar.className = frac > 0.8 ? 'bad' : frac > 0.5 ? 'warn' : '';
+  document.getElementById('budgetlabel').textContent =
+    `${fmt$(p.spend_usd)} / ${fmt$(p.budget_cap_usd)}`;
+
+  const curIdx = p.stage_order.indexOf(p.stage);
+  const viewStage = state.viewStage || p.stage;   // which stage the panel shows
+  const viewIdx = p.stage_order.indexOf(viewStage);
+  const stepper = el('div', {class: 'stepper'},
+    p.stage_order.map((s, i) => el('span', {
+      class: 'step' + (i < curIdx ? ' done' : i === curIdx ? ' current' : '')
+             + (p.gated_stages[s] ? ' gated' : '')
+             + (s === viewStage && s !== p.stage ? ' viewing' : ''),
+      title: (STAGE_HINTS[s] || s) + ' — click to view',
+      onclick: () => { state.viewStage = (s === p.stage) ? null : s; render(); },
+    }, s)));
+
+  // FAILURE BANNER — the newest failed job that hasn't been superseded by a
+  // newer same-kind success and hasn't been dismissed. Failures must be
+  // impossible to miss.
+  const failedJob = (p.jobs || []).find(j =>
+    j.state === 'failed' && j.id !== state.dismissedErr &&
+    !(p.jobs || []).some(k => k.kind === j.kind && k.state === 'completed' &&
+                              k.created_at > j.created_at));
+  const failBanner = failedJob ? el('div', {class: 'banner',
+      style: 'border-color:var(--red);background:#2a1816'},
+    el('span', {class: 'pill bad'}, '✗ failed'),
+    el('div', {style: 'flex:1'},
+      el('strong', {style: 'font-size:12px'}, failedJob.label),
+      el('div', {class: 'muted', style: 'margin-top:2px'},
+        failedJob.error || 'no error detail')),
+    el('button', {class: 'small', onclick: async (ev) => {
+      try {
+        const d = await api(`/jobs/${failedJob.id}/log`);
+        alert(`${d.label}\n\n${d.error || ''}\n\n--- log ---\n` +
+              (d.log || []).slice(-25).join('\n'));
+      } catch (e) { alert(e.message); }
+    }}, '📜 log'),
+    el('button', {class: 'small', onclick: () => {
+      state.dismissedErr = failedJob.id; render();
+    }}, '✕ dismiss')) : null;
+
+  // GLOBAL ACTIVITY STRIP — visible on EVERY stage whenever work is happening
+  // (agent calls take 30-120s; video gens minutes — the user must always see it)
+  const activeJobs = (p.jobs || []).filter(j =>
+    ['queued', 'running'].includes(j.state));
+  const activity = activeJobs.length ? el('div', {class: 'banner'},
+    el('span', {class: 'pill run'}, `⏳ ${activeJobs.length} job(s) working`),
+    el('div', {style: 'flex:1;display:flex;flex-direction:column;gap:3px'},
+      activeJobs.slice(0, 4).map(j => el('div', {class: 'row', style: 'gap:8px'},
+        el('strong', {style: 'font-size:12px'}, j.label),
+        el('span', {class: 'muted', 'data-elapsed': String(j.started_at || j.created_at)}, ''),
+        el('span', {class: 'muted', 'data-joblog': j.id,
+                    style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:460px'},
+          (state.lastLogByJob || {})[j.id] || (j.state === 'queued' ? 'queued…' : 'working…')),
+        el('span', {class: 'grow'}),
+        el('button', {class: 'small',
+          title: 'Cancel this job (running video generations are cancelled at fal too — remaining cost stops)',
+          onclick: async (ev) => {
+            ev.target.disabled = true;
+            try { await api(`/jobs/${j.id}/cancel`, {method: 'POST'}); }
+            catch (e) { alert(e.message); }
+          }}, '✕ cancel'))))) : null;
+
+  // gate panel
+  const blockers = p.gate_blockers || [];
+  const gatedKind = p.gated_stages[p.stage];
+  const gate = el('div', {class: 'card'},
+    el('div', {class: 'row'},
+      el('h2', {}, `Stage: ${p.stage}`),
+      el('span', {class: 'grow'}),
+      blockers.length
+        ? el('span', {class: 'pill warn'}, blockers.join(' · '))
+        : el('span', {class: 'pill ok'}, 'gate open'),
+      el('button', {class: 'primary', disabled: !!blockers.length,
+        onclick: async () => {
+          try { await api(`/projects/${p.slug}/advance`, {method: 'POST'}); }
+          catch (e) { alert(e.message); }
+          loadProject();
+        }}, 'Advance →')),
+    el('div', {class: 'muted', style: 'margin-top:6px'}, STAGE_HINTS[p.stage] || ''));
+
+  // stage work panel — renders the VIEWED stage (click the stepper to review
+  // any earlier stage; editing an approved artifact appends a new draft and
+  // re-closes downstream gates — that is the versioning system working).
+  const STAGE_KIND = {brief: 'brief', script: 'script', shots: 'shotlist',
+                      refs: 'style_recipe', storyboard: 'storyboard',
+                      animatic: 'animatic', assemble: 'assembly',
+                      audio: 'audio_mix', variants: 'variants'};
+  let work = null;
+  const reviewing = viewStage !== p.stage
+    ? el('div', {class: 'muted', style: 'margin-bottom:8px'},
+        viewIdx < curIdx
+          ? `Reviewing an earlier stage — the project is at "${p.stage}". New drafts here mark downstream artifacts stale.`
+          : `Previewing a future stage — locked until the project advances to it.`)
+    : null;
+  // genBtn: shows a LIVE pulsing state while a job of this kind is active
+  // (also prevents double-submits), busy text on click, refresh after.
+  const genBtn = (what, text, params) => {
+    const active = (p.jobs || []).find(j =>
+      j.kind === what && ['queued', 'running'].includes(j.state));
+    if (active) {
+      return el('span', {class: 'pill run',
+        'data-elapsed': String(active.started_at || active.created_at)},
+        `⏳ ${text.replace(/^[^\w]*\s*/, '')} — working`);
+    }
+    return el('button', {class: 'primary small',
+      onclick: async (ev) => {
+        ev.target.disabled = true; ev.target.textContent = '⏳ starting…';
+        try { await api(`/projects/${p.slug}/generate/${what}`,
+                        {method: 'POST', body: {params: params || {}}}); }
+        catch (e) { alert(e.message); }
+        await loadProject();
+      }}, text);
+  };
+  const cur_of = (kind) => {
+    const vs = (p.artifacts && p.artifacts[kind]) || [];
+    return vs[vs.length - 1] || null;
+  };
+  const statusPill = (cur) => cur
+    ? el('span', {class: 'pill' + (cur.status === 'approved' && !cur.stale ? ' ok' : cur.stale ? ' warn' : '')},
+         `v${cur.version} ${cur.status}${cur.stale ? ' · STALE' : ''}`)
+    : el('span', {class: 'pill'}, 'none yet');
+  const approveBtn = (kind, cur) => cur && !(cur.status === 'approved' && !cur.stale)
+    ? el('button', {class: 'small primary', onclick: async () => {
+        try { await api(`/projects/${p.slug}/artifacts/${kind}/approve`, {method: 'POST'}); }
+        catch (e) { alert(e.message); }
+        loadProject();
+      }}, '✓ Approve') : null;
+  const saveDraft = async (kind, data) => {
+    try {
+      await api(`/projects/${p.slug}/artifacts/${kind}`,
+                {method: 'POST', body: {data}});
+    } catch (e) { alert(e.message); }
+    loadProject();
+  };
+  const fld = (id, label, value, wide) => el('div', {style: wide ? 'grid-column:1/-1' : ''},
+    el('div', {class: 'muted'}, label),
+    el('input', {id, value: value || '', style: 'width:100%'}));
+
+  if (viewStage === 'intake') {
+    work = el('div', {class: 'card'}, reviewing,
+      el('h2', {}, 'Product intake'),
+      el('textarea', {id: 'intake_desc', placeholder: 'What is the product? Who is it for? What is the one benefit?'},
+        (p.intake && p.intake.description) || ''),
+      el('div', {class: 'row', style: 'margin-top:8px'},
+        el('input', {id: 'intake_url', placeholder: 'Product URL (optional — the listing text gets mined)',
+                     style: 'flex:1', value: (p.intake && p.intake.product_url) || ''}),
+        el('span', {class: 'muted', title: 'How much on-screen text furniture the final cut carries. cinematic: no lower-third labels + film-title end card (premium, story-led brands). informational: labeled sections + CTA button (feature-led, direct-response). balanced: labels only on demo/proof beats. auto: the brief agent recommends one from the brand.'},
+          'Presentation:'),
+        el('select', {id: 'intake_pres'},
+          ['auto', 'cinematic', 'balanced', 'informational'].map(m =>
+            el('option', {value: m, selected: m === (p.presentation || 'auto')}, m))),
+        el('button', {onclick: async () => {
+          await api(`/projects/${p.slug}/intake`, {method: 'PUT', body: {
+            description: document.getElementById('intake_desc').value,
+            product_url: document.getElementById('intake_url').value,
+            presentation: document.getElementById('intake_pres').value}});
+          loadProject();
+        }}, 'Save intake')),
+      el('div', {class: 'muted', style: 'margin-top:8px'},
+        'Tip: upload product photos in the refs stage anytime — the brief and style agents read them.'));
+  } else if (viewStage === 'brief' && viewIdx <= curIdx) {
+    const cur = cur_of('brief');
+    const d = (cur && cur.data) || {};
+    const pt = d.product_truth || {};
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Creative brief'), statusPill(cur), el('span', {class: 'grow'}),
+        genBtn('agent_brief', cur ? '↻ Regenerate brief' : '✨ Generate brief'),
+        approveBtn('brief', cur)),
+      el('div', {style: 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px'},
+        fld('bf_what', 'What it is', pt.what),
+        fld('bf_benefit', 'Core benefit', pt.core_benefit),
+        fld('bf_proof', 'Proof', pt.proof),
+        fld('bf_audience', 'Audience + pain', d.audience),
+        fld('bf_value', 'THE value proposition (one claim)', d.value_prop, true),
+        fld('bf_tone', 'Tone', d.tone),
+        fld('bf_cta', 'CTA (operational)', d.cta),
+        fld('bf_guard', 'Guardrails (separate with ;)',
+            (d.guardrails || []).join('; '), true)),
+      d.presentation ? el('div', {class: 'muted', style: 'margin-top:8px'},
+        `🎬 recommended presentation: ${d.presentation}` +
+        ((p.presentation || 'auto') === 'auto' ? ' (in effect — set at intake to override)' : ` — overridden by intake setting: ${p.presentation}`) +
+        (d.presentation_why ? ` · ${d.presentation_why}` : '')) : null,
+      el('div', {class: 'row', style: 'margin-top:10px'},
+        el('button', {class: 'small', onclick: () => saveDraft('brief', {
+          product_truth: {what: gv('bf_what'), core_benefit: gv('bf_benefit'), proof: gv('bf_proof')},
+          audience: gv('bf_audience'), value_prop: gv('bf_value'),
+          tone: gv('bf_tone'), cta: gv('bf_cta'),
+          guardrails: gv('bf_guard').split(';').map(s => s.trim()).filter(Boolean),
+        })}, '💾 Save as new draft')));
+  } else if (viewStage === 'script' && viewIdx <= curIdx) {
+    const cur = cur_of('script');
+    const d = (cur && cur.data) || {};
+    const beats = d.beats || [], hooks = d.hooks || [], concepts = d.concepts || [];
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Script'), statusPill(cur), el('span', {class: 'grow'}),
+        genBtn('agent_concepts', '✨ Generate 3 concepts'),
+        approveBtn('script', cur)),
+      concepts.length && !beats.length
+        ? el('div', {class: 'grid', style: 'margin-top:10px'},
+            concepts.map((c, i) => el('div', {class: 'card', style: 'margin:0'},
+              el('strong', {}, c.name),
+              el('div', {class: 'muted', style: 'margin:6px 0'}, c.pitch),
+              el('div', {class: 'muted', style: 'font-style:italic'}, c.why_it_fits),
+              el('div', {style: 'margin-top:8px'},
+                genBtn('agent_script', '→ Write this script', {concept_index: i})))))
+        : null,
+      beats.length ? el('div', {style: 'margin-top:10px'},
+        el('div', {class: 'row'},
+          el('span', {class: 'muted'}, `Concept: ${d.concept || '?'} · ${beats.length} beats`),
+          (d.vo_pacing || []).filter(i => i.idx == null).map(i =>
+            el('span', {class: 'pill warn'}, i.issue))),
+        el('table', {style: 'width:100%;border-collapse:collapse;margin-top:6px;font-size:12px'},
+          el('tr', {}, ['#', 'kind', 't', 'VO line', 'fit', 'on-screen', 'visual'].map(h =>
+            el('th', {style: 'text-align:left;color:var(--muted);padding:4px'}, h))),
+          beats.map(b => {
+            const pace = (d.vo_pacing || []).find(i => i.idx === b.idx);
+            return el('tr', {style: 'border-top:1px solid var(--line)'},
+            el('td', {style: 'padding:4px'}, String(b.idx)),
+            el('td', {style: 'padding:4px'}, el('span', {class: 'pill'}, b.kind)),
+            el('td', {style: 'padding:4px;white-space:nowrap'}, `${b.t_start_s}–${b.t_end_s}s`),
+            el('td', {style: 'padding:4px'}, b.vo_line || ''),
+            el('td', {style: 'padding:4px'}, pace
+              ? el('span', {class: 'pill warn', title: pace.issue}, '⚠ long')
+              : el('span', {class: 'pill ok'}, '✓')),
+            el('td', {style: 'padding:4px'}, b.on_screen_text || ''),
+            el('td', {style: 'padding:4px;color:var(--ink2)'}, b.visual_desc || ''));
+          })),
+        hooks.length ? el('div', {style: 'margin-top:10px'},
+          el('div', {class: 'muted'}, 'Hook variants (pick the primary — the others become A/B variants in M5):'),
+          hooks.map((h, i) => el('div', {class: 'row', style: 'margin-top:4px'},
+            el('input', {type: 'radio', name: 'hook', checked: !!h.selected,
+              onclick: () => saveDraft('script', {...d,
+                hooks: hooks.map((x, j) => ({...x, selected: j === i}))})}),
+            el('span', {class: 'pill'}, h.angle),
+            el('span', {}, `“${h.opening_line}”`),
+            el('span', {class: 'muted'}, h.frame_one_visual)))) : null) : null);
+  } else if (viewStage === 'shots' && viewIdx <= curIdx) {
+    const cur = cur_of('shotlist');
+    const d = (cur && cur.data) || {};
+    const shots = d.shots || [], lint = d.lint || [];
+    const lintBy = {}; lint.forEach(l => { if (l.number != null) lintBy[l.number] = l.issues; });
+    const listIssues = lint.filter(l => l.number == null).flatMap(l => l.issues);
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Shot list'), statusPill(cur),
+        listIssues.map(i => el('span', {class: 'pill warn'}, i)),
+        el('span', {class: 'grow'}),
+        genBtn('agent_breakdown', shots.length ? '↻ Re-break down' : '✨ Break down script'),
+        approveBtn('shotlist', cur)),
+      shots.length ? el('table', {style: 'width:100%;border-collapse:collapse;margin-top:8px;font-size:12px'},
+        el('tr', {}, ['#', 'beat', 'size/angle', 'camera', 'subject — action', 'dur', 'route', 'lint'].map(h =>
+          el('th', {style: 'text-align:left;color:var(--muted);padding:4px'}, h))),
+        shots.map(s => el('tr', {style: 'border-top:1px solid var(--line)'},
+          el('td', {style: 'padding:4px'}, String(s.number)),
+          el('td', {style: 'padding:4px'}, String(s.beat_idx)),
+          el('td', {style: 'padding:4px'}, `${s.size}/${s.angle}`),
+          el('td', {style: 'padding:4px'}, s.camera_move),
+          el('td', {style: 'padding:4px'}, `${s.subject} — `,
+            el('span', {style: 'color:var(--ink2)'}, s.action)),
+          el('td', {style: 'padding:4px'}, `${s.duration_s}s`),
+          el('td', {style: 'padding:4px'}, el('span', {class: 'pill'}, s.route)),
+          el('td', {style: 'padding:4px'},
+            (lintBy[s.number] || []).map(i => el('span', {class: 'pill warn', title: i}, '⚠'))))))
+        : el('div', {class: 'muted', style: 'margin-top:8px'}, 'Break down the approved script into shots.'),
+      (d.suggestions || []).length ? el('details', {style: 'margin-top:8px'},
+        el('summary', {class: 'muted'}, 'coverage suggestions (creative mode)'),
+        (d.suggestions || []).map(s => el('div', {class: 'muted'}, '· ' + s))) : null,
+      (d.changelog || []).length || Object.keys(d.critiques || {}).length
+        ? el('details', {style: 'margin-top:8px'},
+            el('summary', {class: 'muted'},
+              `🎭 shot room (${(d.changelog || []).length} revision(s) from the cinematographer + editor critiques)`),
+            (d.changelog || []).length
+              ? el('div', {style: 'margin:6px 0'},
+                  el('strong', {style: 'font-size:12px'}, 'Director\'s changelog:'),
+                  (d.changelog || []).map(c => el('div', {class: 'muted'}, '✎ ' + c)))
+              : null,
+            Object.entries(d.critiques || {}).map(([who, cr]) => cr ? el('div', {style: 'margin:6px 0'},
+              el('strong', {style: 'font-size:12px'}, who + ': '),
+              el('span', {class: 'muted'}, cr.verdict || ''),
+              (cr.issues || []).map(i => el('div', {class: 'muted', style: 'padding-left:10px'},
+                `${i.severity === 'blocker' ? '⛔' : i.severity === 'should_fix' ? '⚠' : '·'} ` +
+                (i.shot_number != null ? `s${i.shot_number}: ` : '') + i.note +
+                (i.fix ? ` → ${i.fix}` : '')))) : null))
+        : null);
+  } else if (viewStage === 'refs' && viewIdx <= curIdx) {
+    const cur = cur_of('style_recipe');
+    const d = (cur && cur.data) || {};
+    const themeSel = el('select', {id: 'theme_sel'},
+      (p.themes || []).map(t => el('option', {value: t.key,
+        selected: t.key === p.theme}, t.name)));
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'References & style'), statusPill(cur), el('span', {class: 'grow'}),
+        genBtn('agent_recipe', '✨ Propose style recipe'),
+        approveBtn('style_recipe', cur)),
+      el('div', {class: 'row', style: 'margin-top:8px'},
+        el('span', {class: 'muted'}, 'Theme:'), themeSel,
+        el('span', {class: 'muted', title: 'photoreal: composed storyboard windows only pack shots WITHOUT prominent faces (the likeness gate rejects clear photoreal faces in references). stylized: animated-film look, everything is eligible — including faces.'},
+          'Visual mode:'),
+        el('select', {id: 'vmode_sel'},
+          ['photoreal', 'stylized'].map(m => el('option',
+            {value: m, selected: m === (p.visual_mode || 'photoreal')}, m))),
+        el('button', {class: 'small', onclick: async () => {
+          await api(`/projects/${p.slug}/theme`, {method: 'PUT', body: {
+            theme: document.getElementById('theme_sel').value,
+            visual_mode: document.getElementById('vmode_sel').value}});
+          loadProject();
+        }}, 'Set'),
+        el('span', {class: 'muted'},
+          ((p.themes || []).find(t => t.key === p.theme) || {}).description || '')),
+      (p.lessons || []).length ? el('details', {style: 'margin-top:6px'},
+        el('summary', {class: 'muted'},
+          `📚 learned rules (${p.lessons.length}) — distilled from QC failures, ride every prompt`),
+        p.lessons.map(l => el('div', {class: 'muted'}, '· ' + l))) : null,
+      el('div', {style: 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px'},
+        fld('sr_light', 'Lighting (numeric temps!)', d.lighting, true),
+        fld('sr_lens', 'Lens', d.lens),
+        fld('sr_env', 'Environment', d.environment),
+        fld('sr_pal', 'Palette', d.palette),
+        fld('sr_grade', 'Grade intent', d.grade_intent),
+        fld('sr_proh', 'Prohibited (separate with ;)', (d.prohibited || []).join('; '), true)),
+      el('div', {class: 'row', style: 'margin-top:8px'},
+        el('button', {class: 'small', onclick: () => saveDraft('style_recipe', {
+          ...d, lighting: gv('sr_light'), lens: gv('sr_lens'),
+          environment: gv('sr_env'), palette: gv('sr_pal'),
+          grade_intent: gv('sr_grade'),
+          prohibited: gv('sr_proh').split(';').map(s => s.trim()).filter(Boolean),
+        })}, '💾 Save recipe draft'),
+        d.identity_tokens ? el('span', {class: 'muted'},
+          'identity tokens: ' + Object.keys(d.identity_tokens).join(', ')) : null),
+      el('div', {class: 'row', style: 'margin-top:14px'},
+        el('h2', {}, 'Product photos & refs'),
+        el('span', {class: 'grow'}),
+        el('input', {type: 'file', id: 'ref_files', multiple: true, accept: 'image/*'}),
+        el('button', {class: 'small', onclick: async () => {
+          const files = document.getElementById('ref_files').files;
+          if (!files.length) return;
+          const fd = new FormData();
+          fd.append('kind', 'product');
+          for (const f of files) fd.append('file', f);
+          const r = await fetch(`${API}/projects/${p.slug}/refs`, {method: 'POST', body: fd});
+          if (!r.ok) alert(await r.text());
+          loadProject();
+        }}, '⬆ Upload')),
+      el('div', {class: 'row', style: 'margin-top:8px'},
+        (p.refs || []).map(r => el('div', {style: 'position:relative'},
+          el('img', {src: `/media/${p.slug}/${r.path.replace('media/', '')}`,
+                     style: 'height:90px;border-radius:8px;border:1px solid var(--line)'}),
+          el('button', {class: 'small', style: 'position:absolute;top:2px;right:2px',
+            onclick: async () => {
+              await api(`/projects/${p.slug}/refs/${encodeURIComponent(r.name)}`, {method: 'DELETE'});
+              loadProject();
+            }}, '✕')))));
+  } else if (viewStage === 'storyboard' && viewIdx <= curIdx) {
+    const cur = cur_of('storyboard');
+    const frames = ((cur && cur.data) || {}).frames || [];
+    const shotlist = (cur_of('shotlist') || {}).data || {};
+    const nShots = (shotlist.shots || []).length;
+    // PREREQUISITES up front — never let the button fail with a hidden reason
+    const slApproved = (cur_of('shotlist') || {}).status === 'approved';
+    const hasRecipe = !!cur_of('style_recipe');
+    const missing = [];
+    if (!slApproved) missing.push('an APPROVED shot list (shots stage)');
+    if (!hasRecipe) missing.push('a style recipe (refs stage → “Propose style recipe”)');
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Storyboard keyframes'), statusPill(cur), el('span', {class: 'grow'}),
+        el('span', {class: 'muted'}, nShots ? `est $${(0.05 * nShots).toFixed(2)}` : ''),
+        missing.length
+          ? el('span', {class: 'pill warn', title: 'Keyframes need: ' + missing.join(' + ')},
+               '⛔ needs ' + missing.map(m => m.split(' ')[1]).join(' + '))
+          : genBtn('keyframes', frames.length ? '↻ Regenerate all' : `✨ Generate ${nShots} keyframes`)),
+      missing.length ? el('div', {class: 'muted', style: 'margin-top:6px'},
+        'Before keyframes can generate you need ' + missing.join(' and ') + '.') : null,
+      (() => {  // one card per SHOT — frames where they exist, placeholders
+                // with the failure reason (+ retry) where they don't
+        const frameBy = {}; frames.forEach(f => frameBy[f.shot_number] = f);
+        const missBy = {};
+        ((cur && cur.data && cur.data.missing) || []).forEach(m =>
+          missBy[m.shot_number] = m.reason || 'failed');
+        const allShots = (shotlist.shots || []).map(s => s.number);
+        if (!allShots.length) return null;
+        return el('div', {class: 'grid', style: 'margin-top:10px'},
+          allShots.map(n => {
+            const f = frameBy[n];
+            if (f) {
+              return el('div', {class: 'card', style: 'margin:0;padding:8px'},
+                el('img', {src: `/media/${p.slug}/${f.path.replace('media/', '')}?v=${cur ? cur.version : 0}`,
+                           style: 'width:100%;border-radius:8px'}),
+                el('div', {class: 'row', style: 'margin-top:6px'},
+                  el('span', {class: 'pill'}, `shot ${n}`),
+                  p.prompt_overrides && p.prompt_overrides[`keyframe:${n}`]
+                    ? el('span', {class: 'pill warn'}, '✏') : null,
+                  el('span', {class: 'grow'}),
+                  el('button', {class: 'small', title: 'Fix this keyframe prompt (override used on next ↻)',
+                    onclick: async (ev) => {
+                      const card = ev.target.closest('.card');
+                      let host = card.querySelector('.promptedit');
+                      if (!host) { host = el('div', {class: 'promptedit', style: 'margin-top:6px'}); card.append(host); }
+                      try {
+                        const d = await api(`/projects/${p.slug}/keyframe-prompt?shot=${n}`);
+                        promptEditor(host, p.slug, `keyframe:${n}`, d.prompt, d.override_active);
+                      } catch (e) { alert(e.message); }
+                    }}, '✏'),
+                  genBtn('keyframes', '↻', {shot_numbers: [n]})));
+            }
+            return el('div', {class: 'card',
+              style: 'margin:0;padding:8px;border-color:var(--red)'},
+              el('div', {style: 'aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:var(--panel2);border-radius:8px'},
+                el('span', {class: 'pill bad'}, '✗ no keyframe')),
+              el('div', {class: 'muted', style: 'margin-top:6px;font-size:11px'},
+                missBy[n] ? missBy[n].slice(0, 140) : 'not generated yet'),
+              el('div', {class: 'row', style: 'margin-top:6px'},
+                el('span', {class: 'pill'}, `shot ${n}`),
+                p.prompt_overrides && p.prompt_overrides[`keyframe:${n}`]
+                  ? el('span', {class: 'pill warn'}, '✏') : null,
+                el('span', {class: 'grow'}),
+                el('button', {class: 'small', title: 'Fix this keyframe prompt (common cure for content-filter failures)',
+                  onclick: async (ev) => {
+                    const card = ev.target.closest('.card');
+                    let host = card.querySelector('.promptedit');
+                    if (!host) { host = el('div', {class: 'promptedit', style: 'margin-top:6px'}); card.append(host); }
+                    try {
+                      const d = await api(`/projects/${p.slug}/keyframe-prompt?shot=${n}`);
+                      promptEditor(host, p.slug, `keyframe:${n}`, d.prompt, d.override_active);
+                    } catch (e) { alert(e.message); }
+                  }}, '✏ fix prompt'),
+                genBtn('keyframes', '↻ retry', {shot_numbers: [n]})));
+          }));
+      })(),
+      !frames.length ? el('div', {class: 'muted', style: 'margin-top:8px'},
+        'Frames double as the i2v first-frame inputs — iterate here (pennies), not in video (dollars).') : null);
+  } else if (viewStage === 'animatic' && viewIdx <= curIdx) {
+    const cur = cur_of('animatic');
+    const d = (cur && cur.data) || {};
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Animatic — the edit plan'), statusPill(cur), el('span', {class: 'grow'}),
+        genBtn('animatic', d.video ? '↻ Rebuild' : '✨ Build animatic'),
+        approveBtn('animatic', cur)),
+      (() => {  // heads-up when some shots lack keyframes: NOT a blocker
+        const sbd = ((cur_of('storyboard') || {}).data) || {};
+        const nMiss = (sbd.missing || []).length;
+        return nMiss ? el('div', {class: 'muted', style: 'margin-top:6px'},
+          `ℹ ${nMiss} shot(s) have no keyframe — the animatic reuses a neighboring frame for them; you can build now and retry the frames later (storyboard stage).`)
+          : null;
+      })(),
+      d.video ? el('div', {},
+          el('video', {controls: true, style: 'width:100%;margin-top:10px;border-radius:10px',
+                       src: `/media/${p.slug}/${d.video.replace('media/', '')}?v=${cur ? cur.version : 0}`}),
+          d.planned_s ? el('div', {class: 'row', style: 'margin-top:8px'},
+            el('span', {class: 'pill' + (Math.abs(d.actual_s - d.planned_s) > 1 ? ' warn' : ' ok')},
+               `planned ${d.planned_s}s → actual ${d.actual_s}s`),
+            (d.timeline || []).filter(r => r.stretched).map(r =>
+              el('span', {class: 'pill warn',
+                 title: `VO takes ${r.vo_s}s in a ${r.planned_s}s window — shorten the line or widen the beat`},
+                 `beat ${r.idx} +${(r.actual_s - r.planned_s).toFixed(1)}s`))) : null,
+          d.shot_plan ? el('details', {style: 'margin-top:8px'},
+            el('summary', {class: 'muted'},
+               `generation plan: ${d.shot_plan.rows.length} Seedance call(s) — ` +
+               `${d.shot_plan.gen_total_s}s generated for ${d.shot_plan.edit_total_s}s of edit`),
+            el('table', {style: 'width:100%;border-collapse:collapse;margin-top:6px;font-size:12px'},
+              el('tr', {}, ['what', 'edit', 'generate', 'trim', 'route'].map(h =>
+                el('th', {style: 'text-align:left;color:var(--muted);padding:4px'}, h))),
+              d.shot_plan.rows.map(r => el('tr', {style: 'border-top:1px solid var(--line)'},
+                el('td', {style: 'padding:4px'}, r.multi_shot
+                  ? `beat ${r.beat_idx} · MULTI-SHOT (${r.sub_shots.map(s => 'shot ' + s.shot_number).join(', ')})`
+                  : `shot ${r.shot_number}${r.segment ? ' seg ' + r.segment : ''}`),
+                el('td', {style: 'padding:4px'}, r.multi_shot
+                  ? r.sub_shots.map(s => s.edit_s + 's').join(' + ')
+                  : `${r.edit_s}s`),
+                el('td', {style: 'padding:4px'}, `${r.gen_s}s`),
+                el('td', {style: 'padding:4px'}, r.multi_shot ? '—'
+                  : (r.trim_s > 0 ? `−${r.trim_s}s` : '')),
+                el('td', {style: 'padding:4px'},
+                  el('span', {class: 'pill'},
+                    r.route === 'r2v_storyboard' ? '🎬 storyboard window'
+                    : r.multi_shot ? 'multi-shot 2.0' : r.route))))),
+            (d.shot_plan.notes || []).map(n => el('div', {class: 'muted'}, '· ' + n))) : null)
+        : el('div', {class: 'muted', style: 'margin-top:8px'},
+            'Keyframes at beat durations + measured scratch VO (audio-first: beats stretch to fit the read; the drift report tells you which VO lines to shorten). This locks the Seedance shot durations.'));
+  } else if (viewStage === 'generate' && viewIdx <= curIdx) {
+    const plan = ((cur_of('animatic') || {}).data || {}).shot_plan || {};
+    const rows = plan.rows || [];
+    const clips = (((cur_of('clips') || {}).data) || {}).by_key || {};
+    const frames = (((cur_of('storyboard') || {}).data) || {}).frames || [];
+    const frameBy = {}; frames.forEach(f => frameBy[f.shot_number] = f.path);
+    const rowKeyJs = (r) => r.route === 'r2v_storyboard'
+      ? `sbwin_${String((r.sub_shots[0] || {}).shot_number || 0).padStart(2, '0')}`
+      : r.multi_shot
+      ? `beat_${String(r.beat_idx).padStart(2, '0')}_multi`
+      : `shot_${String(r.shot_number).padStart(2, '0')}` +
+        (r.segment ? `_seg${r.segment.replace('/', 'of')}` : '');
+    const submitVid = async (rowIndex, tier, ev) => {
+      const btn = ev && ev.target;
+      if (btn) { btn.disabled = true; btn.textContent = '…submitting'; }
+      try {
+        await api(`/projects/${p.slug}/generate-video`,
+          {method: 'POST', body: rowIndex == null ? {tier} : {row_index: rowIndex, tier}});
+      } catch (e) { alert(e.message); }
+      await loadProject();  // the console re-renders with the approval banner
+    };
+    // live video-job status for THIS project (latest job per clip key)
+    const vidJobs = (p.jobs || []).filter(j => j.kind === 'generate_video');
+    const jobByKey = {};
+    vidJobs.slice().reverse().forEach(j => {
+      const m = /video (\S+) \(/.exec(j.label || '');
+      if (m) jobByKey[m[1]] = j;  // newest wins (list is newest-first, reversed)
+    });
+    const counts = {awaiting_approval: 0, queued: 0, running: 0, completed: 0, failed: 0};
+    vidJobs.forEach(j => { if (j.state in counts) counts[j.state]++; });
+    const waiting = vidJobs.filter(j => j.state === 'awaiting_approval');
+    const waitingEst = waiting.reduce((a, j) => a + j.cost_estimate_usd, 0);
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Generation console'),
+        el('span', {class: 'muted'},
+           rows.length ? `${rows.length} calls · ${plan.gen_total_s}s generated → ${plan.edit_total_s}s edit` : ''),
+        el('span', {class: 'grow'}),
+        counts.running + counts.queued > 0
+          ? el('span', {class: 'pill run'},
+               `⏳ ${counts.running} generating` + (counts.queued ? ` · ${counts.queued} queued` : ''))
+          : null,
+        counts.completed ? el('span', {class: 'pill ok'}, `${counts.completed} done`) : null,
+        counts.failed ? el('span', {class: 'pill bad'}, `${counts.failed} failed`) : null,
+        Object.keys(clips).length ? el('button', {class: 'small',
+          title: 'QC judge scores every unlocked clip on a 6-point rubric; failures stage corrective regens (which still need your approval)',
+          onclick: async (ev) => {
+            ev.target.disabled = true;
+            try { await api(`/projects/${p.slug}/generate/judge_all`, {method: 'POST', body: {params: {}}}); }
+            catch (e) { alert(e.message); }
+            await loadProject();
+          }}, '⚖ Judge all') : null,
+        rows.length ? el('button', {class: 'primary small', title: 'Submits one job per plan row — nothing generates until you approve',
+          onclick: (ev) => submitVid(null, 'draft', ev)}, '🎬 Generate all drafts') : null),
+      waiting.length ? el('div', {class: 'banner'},
+        el('strong', {}, `💰 ${waiting.length} video job(s) waiting for your approval — est ${fmt$(waitingEst)}`),
+        el('span', {class: 'grow'}),
+        el('button', {class: 'primary small', onclick: async (ev) => {
+          ev.target.disabled = true;
+          ev.target.textContent = '⏳ approving…';
+          await api(`/projects/${p.slug}/jobs/approve-all`, {method: 'POST'});
+          await loadProject();
+        }}, '✓ Approve & generate'),
+        el('button', {class: 'small', onclick: async () => {
+          for (const j of waiting) await api(`/jobs/${j.id}/cancel`, {method: 'POST'});
+          await loadProject();
+        }}, '✕ Cancel waiting')) : null,
+      rows.length ? (() => {  // the FLOW STRIP: where every clip is, at a glance
+        const nClips = Object.keys(clips).length;
+        const judged = Object.values(clips).filter(c => c.qc).length;
+        const accepted = Object.values(clips).filter(c => c.accepted).length;
+        const active = counts.running + counts.queued;
+        return el('div', {class: 'row', style: 'margin-top:10px'},
+          el('span', {class: 'muted'}, 'flow'),
+          el('span', {class: 'pill'}, `① plan ${rows.length}`), el('span', {class: 'muted'}, '→'),
+          el('span', {class: 'pill' + (waiting.length ? ' warn' : '')},
+             `② approve ${waiting.length ? waiting.length + ' waiting' : '—'}`),
+          el('span', {class: 'muted'}, '→'),
+          el('span', {class: 'pill' + (active ? ' run' : '')},
+             `③ generate ${active ? active + ' active' : '—'}`),
+          el('span', {class: 'muted'}, '→'),
+          el('span', {class: 'pill' + (nClips >= rows.length ? ' ok' : '')},
+             `④ clips ${nClips}/${rows.length}`),
+          el('span', {class: 'muted'}, '→'),
+          el('span', {class: 'pill'}, `⑤ judged ${judged}`), el('span', {class: 'muted'}, '→'),
+          el('span', {class: 'pill' + (accepted ? ' ok' : '')}, `⑥ locked ${accepted}`),
+          el('details', {style: 'margin-left:8px'},
+            el('summary', {class: 'muted'}, 'how this works'),
+            el('div', {class: 'muted', style: 'max-width:640px'},
+              '① Every row of the shot plan becomes one Seedance call. ' +
+              '② Generate/regen buttons only STAGE jobs — the yellow banner is where you approve spend (nothing generates without it). ' +
+              '③ Approved jobs run; pulsing pills show progress; clips appear on their cards when done. ' +
+              '④ Watch clips, ↻ regen the weak ones. ' +
+              '⑤ ⚖ Judge scores clips and stages corrective regens (back to step ②). ' +
+              '⑥ ✔ Accept locks the keepers. Then rebuild the rough cut on the assemble stage — drafts are fine; ★ promote only what you keep.')));
+      })() : null,
+      !rows.length ? el('div', {class: 'muted', style: 'margin-top:8px'},
+        'No shot plan — build and approve the animatic first.') : null,
+      el('div', {style: 'display:flex;flex-direction:column;gap:10px;margin-top:10px'},
+        rows.map((r, i) => {
+          const key = rowKeyJs(r);
+          const clip = clips[key];
+          const thumbShot = r.multi_shot ? (r.sub_shots[0] || {}).shot_number : r.shot_number;
+          const thumb = frameBy[thumbShot];
+          return el('div', {class: 'card', style: 'margin:0;padding:10px'},
+            el('div', {class: 'row'},
+              thumb ? el('img', {src: `/media/${p.slug}/${thumb.replace('media/', '')}`,
+                                 style: 'height:54px;border-radius:6px'}) : null,
+              el('strong', {}, r.multi_shot
+                ? `${r.route === 'r2v_storyboard' ? '🎬 storyboard window' : 'beat ' + r.beat_idx + ' · multi-shot'} (${r.sub_shots.map(s => 's' + s.shot_number).join('+')})`
+                : `shot ${r.shot_number}${r.segment ? ' · seg ' + r.segment : ''}`),
+              el('span', {class: 'pill'},
+                r.route === 'r2v_storyboard' ? 'composed r2v'
+                : r.multi_shot ? 'multi-shot' : r.route),
+              clip && clip.cut_gate ? el('span', {
+                class: 'pill ' + (clip.cut_gate === 'pass' ? 'ok' : 'warn'),
+                title: clip.cut_gate === 'pass'
+                  ? `all internal cuts present (${(clip.cuts_detected || []).length}/${clip.cuts_expected})`
+                  : clip.cut_gate + ' — shots likely merged; reroll or reduce shots per window'},
+                clip.cut_gate === 'pass' ? '✂ cuts ok' : '✂ ' + clip.cut_gate) : null,
+              el('span', {class: 'muted'},
+                `gen ${r.gen_s}s → edit ${r.multi_shot
+                  ? r.sub_shots.reduce((a, s) => a + s.edit_s, 0).toFixed(1)
+                  : r.edit_s}s`),
+              clip ? el('span', {class: 'pill ' + (clip.is_final ? 'ok' : '')},
+                        clip.is_final ? 'final' : 'draft') : null,
+              (() => {  // live state pill for this clip's newest job
+                const j = jobByKey[key];
+                if (!j || ['completed'].includes(j.state)) return null;
+                const cls = j.state === 'running' || j.state === 'queued' ? 'run'
+                  : j.state === 'failed' ? 'bad' : 'warn';
+                return el('span', {class: 'pill ' + cls, title: j.error || ''},
+                  j.state === 'awaiting_approval' ? '⏸ needs approval'
+                  : j.state === 'running' ? '⏳ generating…'
+                  : j.state === 'failed' ? '✗ failed (hover)' : j.state);
+              })(),
+              clip && clip.qc ? el('span', {
+                class: 'pill ' + (clip.qc.passed ? 'ok' : 'bad'),
+                title: ['subject', 'action', 'camera', 'style', 'product', 'artifacts']
+                  .map(d => `${d}: ${clip.qc[d]}/5`).join('  ·  ') +
+                  (clip.qc.feedback ? `\nfix: ${clip.qc.feedback}` : '')},
+                `⚖ ${clip.qc.mean}`) : null,
+              clip && clip.escalated ? el('span', {class: 'pill bad',
+                title: 'Two auto-fixes exhausted — edit the shot or prompt yourself'},
+                '⚠ escalated') : null,
+              el('span', {class: 'grow'}),
+              p.prompt_overrides && p.prompt_overrides[`video:${key}`]
+                ? el('span', {class: 'pill warn', title: 'A user prompt override is active for this row'}, '✏ override') : null,
+              el('button', {class: 'small', title: 'Inspect the exact prompt + cost before spending',
+                onclick: async (ev) => {
+                const pre = ev.target.closest('.card').querySelector('pre');
+                try {
+                  const spec = await api(`/projects/${p.slug}/compiled?row=${i}&tier=draft`);
+                  pre.textContent = `est $${spec.est_usd} · ${spec.model_key}/${spec.route}\n\n` +
+                    spec.prompt + (spec.problems.length ? `\n\n⚠ ${spec.problems.join('\n⚠ ')}` : '');
+                  pre.style.display = 'block';
+                } catch (e) { alert(e.message); }
+              }}, '👁 prompt'),
+              el('button', {class: 'small',
+                title: 'Fix the prompt yourself (e.g. after a content-filter rejection) — the override replaces the compiled prompt on the next ↻',
+                onclick: async (ev) => {
+                  const card = ev.target.closest('.card');
+                  let host = card.querySelector('.promptedit');
+                  if (!host) {
+                    host = el('div', {class: 'promptedit', style: 'margin-top:8px'});
+                    card.append(host);
+                  }
+                  try {
+                    const spec = await api(`/projects/${p.slug}/compiled?row=${i}&tier=draft`);
+                    promptEditor(host, p.slug, `video:${key}`, spec.prompt,
+                                 !!spec.override_active);
+                  } catch (e) { alert(e.message); }
+                }}, '✏ fix prompt'),
+              clip && !clip.accepted ? el('button', {class: 'small',
+                title: 'Score this clip on the 6-point rubric (subject/action/camera/style/product/artifacts)',
+                onclick: async (ev) => {
+                  ev.target.disabled = true;
+                  try { await api(`/projects/${p.slug}/generate/judge_clip`,
+                    {method: 'POST', body: {params: {key}}}); }
+                  catch (e) { alert(e.message); }
+                  await loadProject();
+                }}, '⚖ judge') : null,
+              clip ? el('button', {class: 'small' + (clip.accepted ? ' primary' : ''),
+                title: clip.accepted ? 'Unlock this clip (allows regen/judging again)'
+                  : 'Accept & LOCK this clip: judge skips it, regen buttons hide',
+                onclick: async () => {
+                  await api(`/projects/${p.slug}/clips/${key}/accept`,
+                    {method: 'POST', body: {accepted: !clip.accepted}});
+                  await loadProject();
+                }}, clip.accepted ? '🔒 locked' : '✔ accept') : null,
+              !(clip && clip.accepted) ? el('button', {class: 'small',
+                title: 'Submit a draft-tier generation job (needs your approval before it runs)',
+                onclick: (ev) => submitVid(i, 'draft', ev)},
+                clip ? '↻ draft' : '🎬 draft') : null,
+              clip && !clip.is_final && !clip.accepted ? el('button', {class: 'small primary',
+                title: 'Re-run this clip at final tier (720p standard)',
+                onclick: (ev) => submitVid(i, 'final', ev)}, '★ promote') : null),
+            clip && clip.qc && clip.qc.feedback && !clip.qc.passed
+              ? el('div', {class: 'muted', style: 'margin-top:6px'},
+                  '⚖ fix: ' + clip.qc.feedback) : null,
+            clip ? el('video', {controls: true, preload: 'metadata',
+              style: 'width:100%;max-width:560px;margin-top:8px;border-radius:8px',
+              src: `/media/${p.slug}/${clip.path.replace('media/', '')}?v=${clip.seed_out || 0}-${clip.tier}`}) : null,
+            el('pre', {style: 'display:none;margin-top:8px;white-space:pre-wrap'}));
+        })));
+  } else if (viewStage === 'assemble' && viewIdx <= curIdx) {
+    const cur = cur_of('assembly');
+    const d = (cur && cur.data) || {};
+    const clips = (((cur_of('clips') || {}).data) || {}).by_key || {};
+    const plan = ((cur_of('animatic') || {}).data || {}).shot_plan || {};
+    const nRows = (plan.rows || []).length;
+    const nClips = Object.keys(clips).length;
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Assembly — rough cut'), statusPill(cur),
+        el('span', {class: 'muted'}, `${nClips}/${nRows} clips ready`),
+        el('span', {class: 'grow'}),
+        genBtn('assemble', d.video ? '↻ Rebuild rough cut' : '✂ Build rough cut'),
+        approveBtn('assembly', cur)),
+      d.video ? el('video', {controls: true,
+        style: 'width:100%;margin-top:10px;border-radius:10px',
+        src: `/media/${p.slug}/${d.video.replace('media/', '')}?v=${cur ? cur.version : 0}`})
+        : el('div', {class: 'muted', style: 'margin-top:8px'},
+            'Each clip cut to its edit duration, hard-cut concat, scratch VO overlaid on native SFX. The music bed + final VO mix arrive in M5.'));
+  } else if (viewStage === 'audio' && viewIdx <= curIdx) {
+    const cur = cur_of('audio_mix');
+    const d = (cur && cur.data) || {};
+    const haveRough = !!cur_of('assembly');
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Audio — music bed + VO mix'), statusPill(cur),
+        el('span', {class: 'grow'}),
+        el('select', {id: 'music_src'},
+          el('option', {value: 'generate'}, '🎵 Generate bed (ElevenLabs)'),
+          el('option', {value: 'upload'}, '📁 Uploaded bed'),
+          el('option', {value: 'none'}, '🔇 No music')),
+        el('button', {class: 'primary small', disabled: !haveRough,
+          title: haveRough ? 'Mix: native SFX + music bed (ducked under voice) + the measured VO takes'
+                           : 'Build the rough cut first (assemble stage)',
+          onclick: async (ev) => {
+            ev.target.disabled = true; ev.target.textContent = '⏳ mixing…';
+            try { await api(`/projects/${p.slug}/generate/audio_mix`, {method: 'POST',
+              body: {params: {music_source: gv('music_src') || 'generate',
+                              music_prompt: gv('music_prompt')}}}); }
+            catch (e) { alert(e.message); }
+            await loadProject();
+          }}, d.video ? '↻ Re-mix' : '🎚 Build final mix')),
+      el('input', {id: 'music_prompt', style: 'width:100%;margin-top:8px',
+        placeholder: 'Optional music direction (else derived from the brief tone + theme)…'}),
+      // ── VO voice casting (v3 doctrine: the VOICE is the quality lever) ──
+      el('div', {class: 'row', style: 'margin-top:10px'},
+        el('span', {class: 'muted', title: 'ElevenLabs v3 responds to emotional direction only when the voice\'s native character is close to the desired delivery — conversational voices beat narrators for most commercials. Changing the voice regenerates all VO on the next animatic rebuild.'},
+          '🎙 Voice:'),
+        el('select', {id: 'voice_sel', style: 'min-width:260px'},
+          el('option', {value: ''}, `App default — Hale (Great for Commercials)`)),
+        el('button', {class: 'small', title: 'Play a preview of the selected voice',
+          onclick: async () => {
+            const sel = document.getElementById('voice_sel');
+            const opt = sel.options[sel.selectedIndex];
+            const url = opt && opt.dataset.preview;
+            if (url) new Audio(url).play();
+          }}, '▶ preview'),
+        el('button', {class: 'small', onclick: async (ev) => {
+          const sel = document.getElementById('voice_sel');
+          const opt = sel.options[sel.selectedIndex];
+          ev.target.disabled = true;
+          try {
+            await api(`/projects/${p.slug}/voice`, {method: 'PUT',
+              body: {voice_id: sel.value, name: opt ? opt.dataset.vname || '' : ''}});
+            await loadProject();
+          } catch (e) { alert(e.message); ev.target.disabled = false; }
+        }}, 'Set voice'),
+        el('button', {class: 'small', title: 'An agent casts the best account voice for this brand from the brief\'s tone + audience',
+          onclick: async (ev) => {
+            ev.target.disabled = true; ev.target.textContent = '⏳ casting…';
+            try {
+              const r = await api(`/projects/${p.slug}/voice/recommend`, {method: 'POST'});
+              alert(`Cast: ${r.name}\n\n${r.why}`);
+              await loadProject();
+            } catch (e) { alert(e.message); }
+            ev.target.disabled = false; ev.target.textContent = '✨ cast for brand';
+          }}, '✨ cast for brand'),
+        el('span', {class: 'muted'},
+          p.voice_id ? `current: ${p.voice_name || p.voice_id}` : 'current: app default')),
+      (() => {  // async-populate the voice menu once per render
+        setTimeout(async () => {
+          const sel = document.getElementById('voice_sel');
+          if (!sel || sel.options.length > 1) return;
+          try {
+            const d2 = await api('/voices');
+            (d2.voices || []).forEach(v => {
+              const o = document.createElement('option');
+              o.value = v.voice_id;
+              o.textContent = (v.conversational ? '💬 ' : '') + v.name +
+                (v.labels && v.labels.use_case ? ` — ${v.labels.use_case}` : '');
+              o.dataset.preview = v.preview_url || '';
+              o.dataset.vname = v.name;
+              if (v.voice_id === p.voice_id) o.selected = true;
+              sel.appendChild(o);
+            });
+          } catch (e) { /* voices unavailable — default stays */ }
+        }, 0);
+        return null;
+      })(),
+      d.music ? el('div', {class: 'muted', style: 'margin-top:6px'}, `bed: ${d.music}`) : null,
+      d.video ? el('video', {controls: true,
+        style: 'width:100%;margin-top:10px;border-radius:10px',
+        src: `/media/${p.slug}/${d.video.replace('media/', '')}?v=${cur ? cur.version : 0}`})
+        : el('div', {class: 'muted', style: 'margin-top:8px'},
+            'One continuous bed under the whole spot (per-clip music breaks at every cut), sidechain-ducked under the voice; native clip SFX stay.'));
+  } else if (viewStage === 'variants' && viewIdx <= curIdx) {
+    const cur = cur_of('variants');
+    const d = (cur && cur.data) || {};
+    const script = ((cur_of('script') || {}).data) || {};
+    const brief = ((cur_of('brief') || {}).data) || {};
+    const hooks = script.hooks || [];
+    const haveMix = !!cur_of('audio_mix');
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, 'Final cut & variants'), statusPill(cur),
+        el('span', {class: 'grow'}),
+        el('button', {class: 'primary small', disabled: !haveMix,
+          title: haveMix ? 'Renders the final cut (captions + CTA end card) plus one variant per checked hook × CTA'
+                         : 'Build the final mix first (audio stage)',
+          onclick: async (ev) => {
+            const hookIdx = [...document.querySelectorAll('.hookchk:checked')]
+              .map(c => +c.value);
+            const ctas = [gv('cta_1'), gv('cta_2')].filter(Boolean);
+            ev.target.disabled = true; ev.target.textContent = '⏳ rendering…';
+            try { await api(`/projects/${p.slug}/generate/variants`, {method: 'POST',
+              body: {params: {hook_indices: hookIdx.length ? hookIdx : undefined,
+                              ctas: ctas.length ? ctas : undefined,
+                              headline: gv('headline_txt')}}}); }
+            catch (e) { alert(e.message); }
+            await loadProject();
+          }}, '🎞 Render final + variants')),
+      el('div', {style: 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px'},
+        fld('headline_txt', 'End-card headline', brief.value_prop || ''),
+        fld('cta_1', 'CTA (primary)', brief.cta || ''),
+        fld('cta_2', 'CTA variant (optional)', '')),
+      hooks.length ? el('div', {style: 'margin-top:8px'},
+        el('div', {class: 'muted'}, 'Hook variants to render (VO swap — pennies each):'),
+        hooks.map((h, i) => el('label', {class: 'row', style: 'margin-top:4px;cursor:pointer'},
+          el('input', {type: 'checkbox', class: 'hookchk', value: String(i),
+                       checked: !!h.selected}),
+          el('span', {class: 'pill'}, h.angle),
+          el('span', {}, `“${h.opening_line}”`)))) : null,
+      (d.items || []).length ? el('div', {class: 'grid', style: 'margin-top:12px'},
+        d.items.map(it => el('div', {class: 'card', style: 'margin:0;padding:10px'},
+          el('div', {class: 'row'},
+            it.is_base ? el('span', {class: 'pill ok'}, '★ final cut') : el('span', {class: 'pill'}, `hook ${it.hook_index}`),
+            el('span', {class: 'muted'}, it.cta)),
+          el('video', {controls: true, preload: 'metadata',
+            style: 'width:100%;margin-top:6px;border-radius:8px',
+            src: `/media/${p.slug}/${it.video.replace('media/', '')}?v=${cur ? cur.version : 0}`}),
+          el('div', {class: 'row', style: 'margin-top:6px'},
+            el('a', {href: `/media/${p.slug}/${it.video.replace('media/', '')}`,
+                     download: `${p.slug}_${it.is_base ? 'final' : 'h' + it.hook_index}.mp4`,
+                     style: 'text-decoration:none'},
+              el('button', {class: 'small'}, '⬇ download')))))) : null);
+  } else if (viewStage === 'done') {
+    // ── PUBLISHING PAGE: thumbnails (distinct-promise variants) + YT copy ──
+    const cur = cur_of('publish');
+    const d = (cur && cur.data) || {};
+    const haveFinal = !!(cur_of('variants'));
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, '📤 Publish'), statusPill(cur), el('span', {class: 'grow'}),
+        el('input', {id: 'pub_badge', placeholder: 'corner badge (e.g. 100% AI-GENERATED)',
+                     style: 'min-width:240px', value: '100% AI-GENERATED'}),
+        genBtn('publish', cur ? '↻ Regenerate kit' : '✨ Generate thumbnails + copy',
+               undefined)),
+      !haveFinal ? el('div', {class: 'muted', style: 'margin-top:8px'},
+        'Render the final cut first (variants stage) — thumbnails are built from its frames.') : null,
+      d.youtube_title ? el('div', {style: 'margin-top:10px'},
+        el('strong', {}, 'YouTube title: '),
+        el('span', {}, d.youtube_title),
+        el('div', {class: 'muted', style: 'margin-top:4px;white-space:pre-wrap'},
+          d.youtube_description || '')) : null,
+      (d.thumbnails || []).length ? el('div', {class: 'grid', style: 'margin-top:12px'},
+        d.thumbnails.map((t, i) => el('div', {class: 'card', style: 'margin:0;padding:10px'},
+          el('img', {src: `/media/${p.slug}/${t.path.replace('media/', '')}?v=${cur ? cur.version : 0}`,
+                     style: 'width:100%;border-radius:8px'}),
+          el('div', {class: 'row', style: 'margin-top:6px'},
+            el('strong', {style: 'font-size:13px'}, t.caption || ''),
+            el('span', {class: 'grow'}),
+            el('a', {href: `/media/${p.slug}/${t.path.replace('media/', '')}`,
+                     download: `${p.slug}_thumb_${i + 1}.png`,
+                     style: 'text-decoration:none'},
+              el('button', {class: 'small'}, '⬇'))),
+          t.why ? el('div', {class: 'muted', style: 'font-size:12px'}, t.why) : null))) : null);
+    // wire the badge input into the generate call
+    const gb = work.querySelector('button.primary');
+    if (gb) {
+      gb.onclick = async (ev) => {
+        ev.target.disabled = true; ev.target.textContent = '⏳ starting…';
+        try { await api(`/projects/${p.slug}/generate/publish`, {method: 'POST',
+          body: {params: {badge: (document.getElementById('pub_badge') || {value: ''}).value}}}); }
+        catch (e) { alert(e.message); }
+        await loadProject();
+      };
+    }
+  } else if (STAGE_KIND[viewStage] && viewIdx <= curIdx) {
+    const kind = STAGE_KIND[viewStage];
+    const versions = (p.artifacts && p.artifacts[kind]) || [];
+    const cur = versions[versions.length - 1];
+    work = el('div', {class: 'card'}, reviewing,
+      el('div', {class: 'row'},
+        el('h2', {}, `Artifact: ${kind}`),
+        cur ? el('span', {class: 'pill' + (cur.status === 'approved' ? ' ok' : '')},
+                 `v${cur.version} ${cur.status}${cur.stale ? ' · STALE' : ''}`)
+            : el('span', {class: 'pill'}, 'none yet'),
+        versions.length > 1 ? el('span', {class: 'muted'}, `${versions.length} versions`) : null,
+        el('span', {class: 'grow'}),
+        el('button', {class: 'small', onclick: async () => {
+          const txt = prompt(`JSON data for new ${kind} draft:`,
+                             JSON.stringify(cur ? cur.data : {}, null, 0));
+          if (txt == null) return;
+          try {
+            await api(`/projects/${p.slug}/artifacts/${kind}`,
+                      {method: 'POST', body: {data: JSON.parse(txt)}});
+          } catch (e) { alert(e.message); }
+          loadProject();
+        }}, '+ draft'),
+        cur && !(cur.status === 'approved' && !cur.stale)
+          ? el('button', {class: 'small primary', onclick: async () => {
+              try {
+                await api(`/projects/${p.slug}/artifacts/${kind}/approve`, {method: 'POST'});
+              } catch (e) { alert(e.message); }
+              loadProject();
+            }}, '✓ Approve') : null),
+      cur ? el('pre', {}, JSON.stringify(cur.data, null, 2))
+          : el('div', {class: 'muted'}, `The ${kind} agent lands in M2 — drafts can be added manually meanwhile.`),
+      versions.length > 1
+        ? el('details', {style: 'margin-top:8px'},
+            el('summary', {class: 'muted'}, 'version history'),
+            versions.slice(0, -1).reverse().map(v =>
+              el('div', {style: 'margin-top:6px'},
+                el('span', {class: 'pill'}, `v${v.version} ${v.status}`),
+                el('pre', {}, JSON.stringify(v.data, null, 2)))))
+        : null);
+  } else {
+    work = el('div', {class: 'card'}, reviewing,
+      el('h2', {}, viewStage),
+      el('div', {class: 'muted'}, STAGE_HINTS[viewStage] || 'Coming in a later milestone.'));
+  }
+
+  // jobs panel
+  const jobs = el('div', {class: 'card'},
+    el('div', {class: 'row'},
+      el('h2', {}, 'Jobs'),
+      el('span', {class: 'grow'}),
+      (p.jobs || []).filter(j => j.state === 'awaiting_approval').length > 1
+        ? el('button', {class: 'small primary', onclick: async () => {
+            const n = (p.jobs || []).filter(j => j.state === 'awaiting_approval').length;
+            const est = (p.jobs || []).filter(j => j.state === 'awaiting_approval')
+              .reduce((a, j) => a + j.cost_estimate_usd, 0);
+            if (!confirm(`Approve ${n} waiting job(s) — est ${fmt$(est)}?`)) return;
+            await api(`/projects/${p.slug}/jobs/approve-all`, {method: 'POST'});
+          }}, '✓ approve all waiting') : null,
+      el('button', {class: 'small', onclick: async () => {
+        await api(`/projects/${p.slug}/jobs`, {method: 'POST', body: {
+          kind: 'noop', label: 'test job', params: {steps: 4, sleep: 0.4}}});
+      }}, '▶ test job')),
+    el('div', {class: 'joblist'},
+      (p.jobs || []).slice(0, 12).map(j => {
+        // a failure is history, not a problem, once a NEWER same-kind job
+        // completed — dim it and say so instead of alarming the user
+        const superseded = j.state === 'failed' && (p.jobs || []).some(k =>
+          k.kind === j.kind && k.state === 'completed' &&
+          k.created_at > j.created_at);
+        return el('div', {class: 'job', style: superseded ? 'opacity:.5' : ''},
+        el('span', {class: 'pill ' + (j.state === 'completed' ? 'ok'
+          : j.state === 'failed' && !superseded ? 'bad'
+          : j.state === 'awaiting_approval' ? 'warn' : '')},
+          superseded ? 'superseded' : j.state),
+        el('span', {title: j.error || ''}, j.label),
+        el('span', {class: 'muted'}, j.cost_usd ? fmt$(j.cost_usd)
+          : j.cost_estimate_usd ? `est ${fmt$(j.cost_estimate_usd)}` : ''),
+        el('span', {class: 'grow'}),
+        j.state === 'awaiting_approval'
+          ? el('button', {class: 'small primary', onclick: async () => {
+              try { await api(`/jobs/${j.id}/approve`, {method: 'POST'}); }
+              catch (e) { alert(e.message); }
+            }}, '✓ approve') : null,
+        ['queued', 'awaiting_approval', 'running'].includes(j.state)
+          ? el('button', {class: 'small', onclick: () =>
+              api(`/jobs/${j.id}/cancel`, {method: 'POST'})}, '✕') : null);
+      })),
+    el('div', {class: 'log', id: 'livelog'},
+      state.logs.map(l => el('div', {}, l.msg))));
+
+  m.replaceChildren(stepper, ...(failBanner ? [failBanner] : []),
+                    ...(activity ? [activity] : []), gate, work, jobs);
+}
+
+// elapsed-time ticker for [data-elapsed] spans (activity strip + genBtn pills)
+setInterval(() => {
+  document.querySelectorAll('[data-elapsed]').forEach(s => {
+    const t0 = +s.getAttribute('data-elapsed');
+    if (!t0) return;
+    const secs = Math.max(0, Math.floor(Date.now() / 1000 - t0));
+    const txt = secs >= 60 ? `${Math.floor(secs / 60)}m${String(secs % 60).padStart(2, '0')}s` : `${secs}s`;
+    if (s.tagName === 'SPAN' && s.hasAttribute('data-joblog')) return;
+    if (s.classList.contains('pill')) {
+      const base = s.textContent.replace(/ · \d+m?\d*s$/, '');
+      s.textContent = `${base} · ${txt}`;
+    } else {
+      s.textContent = txt;
+    }
+  });
+}, 1000);
+
+go('');
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+commercial_projects/*
+!commercial_projects/.gitkeep
+remotion_template/node_modules/
+remotion_template/out/
