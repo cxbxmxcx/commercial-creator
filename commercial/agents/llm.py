@@ -47,11 +47,31 @@ def _wants_fallback(model: str) -> bool:
     return "fable" in model or "mythos" in model
 
 
+_VISION_MAX_PX = 1024  # rubric judging doesn't need full-res (cost fix 2026-07-12)
+
+
 def _image_block(path: Path) -> dict:
+    """Attach an image, downscaled to <=1024px on the long edge — vision
+    token cost scales with pixels, and full-res anchors/frames were a large
+    silent input cost across judge calls."""
     mime = mimetypes.guess_type(str(path))[0] or "image/png"
+    data = path.read_bytes()
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        if max(im.size) > _VISION_MAX_PX:
+            scale = _VISION_MAX_PX / max(im.size)
+            im = im.convert("RGB").resize(
+                (round(im.width * scale), round(im.height * scale)))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=88)
+            data, mime = buf.getvalue(), "image/jpeg"
+    except Exception:
+        pass  # unreadable/odd format: send as-is
     return {"type": "image",
             "source": {"type": "base64", "media_type": mime,
-                       "data": base64.b64encode(path.read_bytes()).decode()}}
+                       "data": base64.b64encode(data).decode()}}
 
 
 def call_structured(*, system: str, user: str, tool_name: str,
