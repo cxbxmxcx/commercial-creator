@@ -8,6 +8,8 @@ corrective regeneration → assembly → music + expressive VO mix → final cut
 with themed overlays. A FastAPI server drives it; a single-file web UI and an
 MCP connector (for Claude Code and other agents) sit on top.
 
+> **Free video courses:** [AI Agents Explained for Students](https://micheal-lanham.com/courses/ai-agents-explained-for-students/) (starts 1 January 2027) and [Learn AI Filmmaking](https://micheal-lanham.com/courses/learn-ai-filmmaking/), on YouTube at [The Bearded AI Guy](https://www.youtube.com/@bearded-ai-guy).
+
 Built with a **human-in-the-loop by design**: the brief, the shot list and
 the animatic are approval gates, and **video generation never spends money
 without an explicit approval step** — in the UI and in the MCP tools alike.
